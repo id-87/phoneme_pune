@@ -1,0 +1,32 @@
+{
+  "root_cause": "A recent deployment introduced a bug in the `portfolio/rebalance_service.py` that causes database sessions to leak, exhausting the SQLAlchemy connection pool and subsequently the PostgreSQL database's connection slots, leading to widespread application timeouts and failures.",
+  "evidence": [
+    "2026-03-17 11:40:48,062 WARN  [sqlalchemy.pool.impl.QueuePool] Connection pool usage high checked_out=18 overflow=2 pool_size=20 max_overflow=5",
+    "2026-03-17 11:41:02,902 ERROR [sqlalchemy.pool.impl.QueuePool] QueuePool limit of size 20 overflow 5 reached, connection timed out, timeout 30.00",
+    "2026-03-17 11:41:05,118 ERROR [api.db] psycopg2.OperationalError: FATAL: remaining connection slots are reserved for non-replication superuser connections",
+    "2026-03-17 11:41:16,558 WARN  [api.db] session close skipped request_id=7cd441 endpoint=/api/v1/orders/rebalance code_path=portfolio/rebalance_service.py:118",
+    "2026-03-17 11:41:17,071 WARN  [api.db] suspected session leak count=23 release_rate_below_threshold=true",
+    "2026-03-17 11:42:16,984 WARN  [api.release] deployment_version=2026.03.17-2 module=portfolio/rebalance_service.py deployed_at=11:34:09",
+    "2026/03/17 11:42:36 [error] 18420#18420: *8874 connect() failed (111: Connection refused) while connecting to upstream, client: 117.219.33.80, server: api.example.internal, request: \"POST /api/v1/orders/rebalance HTTP/1.1\", upstream: \"http://127.0.0.1:8000/api/v1/orders/rebalance\", host: \"api.example.com\", referrer: \"https://client.example.com/recommendations\""
+  ],
+  "alternate_hypotheses": [
+    "PostgreSQL database is inherently overloaded or experiencing slow queries, leading to connection exhaustion (less likely as the app logs point to session leaks as the primary cause of connection holding).",
+    "Gunicorn workers are crashing or misconfigured, causing premature connection closures (less likely, as worker timeouts and crashes appear to be a symptom of the underlying database connection starvation)."
+  ],
+  "confidence": "HIGH",
+  "affected_components": [
+    "FastAPI Application (specifically `api.orders`, `api.portfolio`, `api.auth`, `api.recommendations` endpoints)",
+    "SQLAlchemy QueuePool",
+    "PostgreSQL Database",
+    "Gunicorn Workers",
+    "Nginx (proxying errors from upstream)"
+  ],
+  "keywords_for_research": [
+    "SQLAlchemy QueuePool session leak",
+    "FastAPI database session management best practices",
+    "Gunicorn worker timeout configuration",
+    "PostgreSQL connection limits",
+    "ORM session lifecycle management in web applications"
+  ],
+  "timeline_summary": "A recent deployment to `portfolio/rebalance_service.py` at 11:34:09 introduced a bug that caused database sessions to not be returned to the SQLAlchemy connection pool. This led to a gradual exhaustion of the pool starting around 11:40:48, eventually exhausting the PostgreSQL database's connection slots by 11:41:05. Consequently, application requests failed to acquire DB connections, leading to Gunicorn worker timeouts and Nginx reporting 504 and 502 errors due to upstream application unresponsiveness or refusal of connection."
+}

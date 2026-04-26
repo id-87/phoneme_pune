@@ -13,8 +13,11 @@ diagnosis.json         research.json               incident_report.md
 ## Setup
 
 ```bash
+
 # 1. Clone / extract project
 cd incident-response
+#Optionally we can set a virtual environment to avoid dependency conflicts
+
 
 # 2. Install dependencies
 pip install -r requirements.txt
